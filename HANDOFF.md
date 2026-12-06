@@ -213,3 +213,9 @@ timerail/
 ### P3.51.3 补充
 
 - 关闭浮层统一走 `dismissSheet()`，不要再给 `#chooser-close`、`#backdrop` 直接绑 `hideSheet`：restore 分支负责把下层接回来，`hideSheet()` 只用于「从主页拉起的单层」（设置、顺延池、小记、详情自身）。
+
+### P3.52 补充
+
+- 便签与日记 / 速记的口径区别必须守住：便签不按天、没有日期分组；排序键只有 `updatedAt`，界面文案统一用「更新」。
+- 新增浮层（`#note-sheet`）时记得加 `body.sheet-over-diary`：记录页 70、全部记录页 85，`.sheet` 默认在 60，不加类会被盖住；遮罩同步抬到 90。
+- 同一毫秒内的保存用 `noteStamp()` 兜底，不要直接 `iso()`，否则「改完马上新建」会出现顺序错误。

@@ -1158,9 +1158,9 @@ body.horiz .hint {
 .diary-logs .row { padding: 8px 0; }
 .diary-logs .empty-row { padding: 14px 0; }
 
-/* 从记录页打开小记面板时，把它抬到记录页之上 */
-body.sheet-over-diary .sheet { z-index: 80; }
-body.sheet-over-diary #backdrop { z-index: 75; }
+/* 从记录页 / 全部记录页打开面板时，抬到这两层之上（P3.52：便签也能在全部记录里编辑） */
+body.sheet-over-diary .sheet { z-index: 95; }
+body.sheet-over-diary #backdrop { z-index: 90; }
 
 /* ===== 全部记录页（P3.41）===== */
 /* 盖在记录页之上（70）但从右滑入，与小记面板（80）互斥：入口在记录页里，
@@ -1549,3 +1549,137 @@ body.sheet-over-diary #backdrop { z-index: 75; }
   .node.now::after { animation: none; }
   .sheet, #backdrop, .node, .seg, .ob-dots i { transition: none; }
 }
+
+/* ===== P3.52 便签 =====
+ * 记录页中部一条横向便签带（最近 3 条），全部便签进「全部记录」的「便签」页签。
+ * 便签不按天分组，时间戳一律表达「最近更新」，不出现日期卡片。 */
+.diary-notes { flex: none; }
+.diary-nhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.dn-lead { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.dn-title { font-size: 13px; font-weight: 600; color: var(--text-2); }
+.dn-hint { font-size: 11px; color: var(--muted-2); }
+.dn-acts { display: flex; gap: 6px; flex: none; }
+.dn-acts .mini { padding: 4px 10px; font-size: 12px; }
+.note-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.note-strip::-webkit-scrollbar { display: none; }
+.note-card {
+  flex: none;
+  width: 150px;
+  height: 58px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel-2);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.note-card:active { background: var(--chip-active); }
+.note-card-text {
+  width: 100%;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text);
+  word-break: break-word;
+}
+.note-card-time { font-size: 10px; line-height: 14px; color: var(--muted-2); }
+.note-card.empty {
+  width: 100%;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border-style: dashed;
+  color: var(--muted);
+  font-size: 12px;
+}
+/* 全部记录页页签（P3.52） */
+.all-tabs {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 10px 16px 0;
+}
+.all-tabs button {
+  flex: 1;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.all-tabs button.active {
+  border-color: var(--focus-line);
+  background: var(--chip-active);
+  color: var(--text);
+  font-weight: 600;
+}
+/* 便签列表：整条可点，进编辑面板 */
+.note-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel-2);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.note-item:active { background: var(--chip-active); }
+.note-item-text { font-size: 14px; line-height: 22px; color: var(--text); word-break: break-word; white-space: pre-wrap; }
+.note-item-time { font-size: 11px; color: var(--muted-2); }
+/* 便签编辑面板 */
+.note-body { padding: 4px 16px 0; }
+#note-text {
+  width: 100%;
+  height: 30vh;
+  min-height: 160px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.6;
+  resize: none;
+  outline: none;
+}
+#note-text:focus { border-color: var(--focus-line); }
+.note-meta { display: flex; justify-content: flex-end; margin-top: 6px; font-size: 11px; color: var(--muted-2); }
+#note-del { margin-right: auto; }
+.when-actions .ghost.danger { color: var(--danger); border-color: var(--danger-line); }

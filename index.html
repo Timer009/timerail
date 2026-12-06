@@ -27,10 +27,10 @@
   if (m) m.setAttribute('content', light ? '#f5f8fc' : '#0e131f');
 })();
 </script>
-<link rel="manifest" href="manifest.webmanifest?v=p3.51.3">
+<link rel="manifest" href="manifest.webmanifest?v=p3.52.0">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=p3.51.3">
+<link rel="stylesheet" href="styles.css?v=p3.52.0">
 </head>
 <body>
 
@@ -151,6 +151,20 @@
         <span id="diary-count">0 / 5000 字</span>
       </div>
     </div>
+    <!-- 便签（P3.52）：不按天，只留最近 3 条；点任意一条继续改，改的是同一条 -->
+    <div class="diary-notes">
+      <div class="diary-nhead">
+        <div class="dn-lead">
+          <span class="dn-title">便签</span>
+          <span class="dn-hint">随手记，不按天</span>
+        </div>
+        <div class="dn-acts">
+          <button type="button" class="ghost mini" id="note-all">全部</button>
+          <button type="button" class="ghost mini" id="note-new">写便签</button>
+        </div>
+      </div>
+      <div class="note-strip" id="note-strip"></div>
+    </div>
     <div class="diary-quick">
       <div class="diary-qhead">
         <span>今日速记</span>
@@ -185,6 +199,11 @@
       <div class="all-sub" id="all-sub">—</div>
     </div>
     <button type="button" class="ghost mini" id="all-export">导出全部</button>
+  </div>
+  <!-- 页签（P3.52）：「按天」沿用原来的全部记录；「便签」按最近更新倒序，不按天分组 -->
+  <div class="all-tabs" id="all-tabs" role="tablist">
+    <button type="button" data-tab="day" class="active" role="tab" aria-selected="true">按天</button>
+    <button type="button" data-tab="note" role="tab" aria-selected="false">便签</button>
   </div>
   <!-- 搜索（P3.47）：天级过滤；P3.49 起点卡片进入单日阅读页，命中词在阅读页里标黄 -->
   <div class="all-search">
@@ -249,6 +268,25 @@
   <div class="when-actions">
     <button type="button" class="ghost" id="when-cancel">取消</button>
     <button type="button" class="primary" id="when-save">保存</button>
+  </div>
+</section>
+
+<!-- 便签编辑（P3.52）：不归属某一天；新建是一条，编辑只更新「更新于」 -->
+<section class="sheet" id="note-sheet" aria-hidden="true">
+  <div class="sheet-head">
+    <div>
+      <div class="sheet-title" id="note-title">写便签</div>
+      <div class="sub">便签不归属某一天，保存后按最近更新排序</div>
+    </div>
+    <button class="icon" id="note-close" aria-label="关闭">✕</button>
+  </div>
+  <div class="note-body">
+    <textarea id="note-text" maxlength="500" placeholder="随便写，之后还能改"></textarea>
+    <div class="note-meta"><span id="note-count">0 / 500 字</span></div>
+  </div>
+  <div class="when-actions">
+    <button type="button" class="ghost danger" id="note-del" hidden>删除</button>
+    <button type="button" class="primary" id="note-save">保存</button>
   </div>
 </section>
 
@@ -398,7 +436,7 @@
       <button type="button" class="ghost danger" id="reset">清空全部数据</button>
     </div>
 
-    <div class="note">数据仅保存在本机浏览器中 · 版本 P3.51.3 (2026-11-21)</div>
+    <div class="note">数据仅保存在本机浏览器中 · 版本 P3.52.0 (2026-12-06)</div>
   </div>
 </section>
 
@@ -420,6 +458,6 @@
 </div>
 
 <div id="toast"></div>
-<script src="app.js?v=p3.51.3"></script>
+<script src="app.js?v=p3.52.0"></script>
 </body>
 </html>

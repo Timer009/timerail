@@ -139,6 +139,10 @@
  *   - P3.51.3：点 ✕ / 遮罩关上层时同样切回下层——新增 dismissSheet()，
  *           确认框 / 状态选择器 / ⋯ 菜单 / 时段面板都用它；时段面板的关闭与
  *           系统返回改为 restoreSheet，不再 hideSheet + showSheet
+ *   - P3.52：便签——不按天归属的独立小纸片。记录页在长文与今日速记之间加一条横向
+ *           便签带（最近 3 条 + 写便签 + 全部），全部记录页加「按天 / 便签」页签；
+ *           新建一条、之后只改同一条并刷新 updatedAt，单条上限 500 字；导出全部
+ *           时便签作为独立一节附在末尾
  */
 (function () {
 'use strict';
@@ -186,7 +190,8 @@ function defaultData() {
     days: {},
     pool: [],                                               // P2：顺延池
     logs: {},                                               // P3.6：今日小记（按班次日归属）
-    diary: {}                                               // P3.30：记录页长文 { 日期: { text, updatedAt } }
+    diary: {},                                              // P3.30：记录页长文 { 日期: { text, updatedAt } }
+    notes: []                                               // P3.52：便签（不按天，按最近更新排序）
   };
 }
 function snapG(v) { v = +v; return (v === 30 || v === 60 || v === 120) ? v : 60; }
@@ -393,6 +398,23 @@ function normalize(d) {
       updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : iso()
     };
   });
+  /* 便签（P3.52）：不按天，单条上限 500 字；空文本丢弃，id 重复换新，最多留 500 条 */
+  if (!Array.isArray(d.notes)) d.notes = [];
+  var nseen = {};
+  d.notes = d.notes.map(function (n) {
+    if (!n || typeof n !== 'object' || typeof n.text !== 'string') return null;
+    var txt = n.text.slice(0, 500);
+    if (!txt.trim()) return null;
+    var out = {
+      id: (typeof n.id === 'string' && /^[\w-]{1,40}$/.test(n.id)) ? n.id : ('nt' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)),
+      text: txt,
+      createdAt: typeof n.createdAt === 'string' && !isNaN(new Date(n.createdAt).getTime()) ? n.createdAt : iso(),
+      updatedAt: typeof n.updatedAt === 'string' && !isNaN(new Date(n.updatedAt).getTime()) ? n.updatedAt : iso()
+    };
+    if (nseen[out.id]) out.id = 'nt' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    nseen[out.id] = 1;
+    return out;
+  }).filter(Boolean).slice(-500);
   Object.keys(d.days).forEach(function (k) {
     var day = d.days[k];
     if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !day || !Array.isArray(day.items)) { delete d.days[k]; return; }
@@ -621,6 +643,13 @@ var diaryCount = document.getElementById('diary-count');
 var diarySaved = document.getElementById('diary-saved');
 var diarySub = document.getElementById('diary-sub');
 var diaryLogs = document.getElementById('diary-logs');
+var noteStrip = document.getElementById('note-strip');
+var noteSheet = document.getElementById('note-sheet');
+var noteTitle = document.getElementById('note-title');
+var noteText = document.getElementById('note-text');
+var noteCount = document.getElementById('note-count');
+var noteDel = document.getElementById('note-del');
+var noteSave = document.getElementById('note-save');
 var dqForm = document.getElementById('dq-form');
 var dqInput = document.getElementById('dq-input');
 var importFile = document.getElementById('import-file');
@@ -2107,6 +2136,104 @@ function renderDiaryLogs() {
   });
 }
 
+/* ===== 便签（P3.52）=====
+ * 和「长文 / 速记」按天归属不同：便签是一张一张独立的纸，不挂在任何日期下。
+ * 新建 = 加一条；之后修改 = 同一条改正文、只刷新 updatedAt。列表永远按 updatedAt 倒序。
+ */
+var noteEditing = null;
+function notesSorted() {
+  return data.notes.slice().sort(function (a, b) {
+    return String(b.updatedAt).localeCompare(String(a.updatedAt));
+  });
+}
+function noteWhen(s, short) {
+  var t = new Date(s);
+  if (isNaN(t.getTime())) return '';
+  var now = new Date();
+  var diff = now.getTime() - t.getTime();
+  if (diff >= 0 && diff < 60000) return '刚刚' + (short ? '' : '更新');
+  var clock = pad(t.getHours()) + ':' + pad(t.getMinutes());
+  if (ymd(t) === ymd(now)) return '今天 ' + clock + (short ? '' : ' 更新');
+  var y = t.getFullYear() === now.getFullYear() ? '' : t.getFullYear() + '年';
+  return y + (t.getMonth() + 1) + '月' + t.getDate() + '日 ' + clock + (short ? '' : ' 更新');
+}
+function renderNoteStrip() {
+  noteStrip.innerHTML = '';
+  var list = notesSorted().slice(0, 3);
+  if (!list.length) {
+    var b = el('button', 'note-card empty', '还没有便签，写一句试试');
+    b.type = 'button';
+    b.addEventListener('click', function () { openNote(null); });
+    noteStrip.appendChild(b);
+    return;
+  }
+  list.forEach(function (n) {
+    var b = el('button', 'note-card');
+    b.type = 'button';
+    b.appendChild(el('span', 'note-card-text', n.text));
+    b.appendChild(el('span', 'note-card-time', noteWhen(n.updatedAt, true)));
+    b.addEventListener('click', function () { openNote(n.id); });
+    noteStrip.appendChild(b);
+  });
+}
+function updateNoteCount() {
+  noteCount.textContent = noteText.value.length + ' / 500 字';
+}
+/* 同一毫秒内连续保存（改完马上新建）会撞时间戳，排序就成了随机；
+ * 这里保证每次写出的 updatedAt 严格大于现有最大值 */
+function noteStamp() {
+  var max = 0;
+  data.notes.forEach(function (n) {
+    var t = new Date(n.updatedAt).getTime();
+    if (isFinite(t) && t > max) max = t;
+  });
+  var t = Date.now();
+  if (t <= max) t = max + 1;
+  return new Date(t).toISOString();
+}
+function openNote(id) {
+  var n = null;
+  if (id) {
+    data.notes.forEach(function (x) { if (x.id === id) n = x; });
+  }
+  noteEditing = n ? n.id : null;
+  noteTitle.textContent = n ? '编辑便签' : '写便签';
+  noteText.value = n ? n.text : '';
+  noteDel.hidden = !n;
+  updateNoteCount();
+  /* 便签面板可能从记录页（70）或全部记录页（85）打开，抬到它们上面 */
+  document.body.classList.add('sheet-over-diary');
+  showSheet(noteSheet);
+  setTimeout(function () { try { noteText.focus(); } catch (e) {} }, 60);
+}
+function saveNote() {
+  var text = noteText.value.slice(0, 500);
+  if (!text.trim()) { toast('写点什么再存'); noteText.focus(); return; }
+  if (noteEditing) {
+    var hit = null;
+    data.notes.forEach(function (n) { if (n.id === noteEditing) hit = n; });
+    if (!hit) return;
+    hit.text = text;
+    hit.updatedAt = noteStamp();
+    toast('已更新');
+  } else {
+    var stamp = noteStamp();
+    data.notes.push({
+      id: 'nt' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+      text: text,
+      createdAt: stamp,
+      updatedAt: stamp
+    });
+    toast('已存为便签');
+  }
+  saveData();
+  noteEditing = null;
+  hideSheet();
+  renderNoteStrip();
+  if (allOpen && allTab === 'note') renderAll();
+  haptic();
+}
+
 function renderDiary() {
   var key = viewKey();
   var rec = diaryRec(key);
@@ -2118,6 +2245,7 @@ function renderDiary() {
   renderLogTabs();
   syncDqHint();
   updateDiaryCount();
+  renderNoteStrip();
   renderDiaryLogs();
 }
 
@@ -2149,6 +2277,27 @@ diaryInput.addEventListener('input', function () {
 diaryInput.addEventListener('blur', saveDiary);
 
 document.getElementById('diary-close').addEventListener('click', closeDiary);
+
+/* 便签（P3.52）：写新的 / 看全部 / 编辑 / 保存 / 删除 */
+document.getElementById('note-new').addEventListener('click', function () { openNote(null); });
+document.getElementById('note-all').addEventListener('click', openAllNotes);
+document.getElementById('note-close').addEventListener('click', function () { hideSheet(); });
+noteText.addEventListener('input', updateNoteCount);
+noteSave.addEventListener('click', saveNote);
+noteDel.addEventListener('click', function () {
+  if (!noteEditing) return;
+  var id = noteEditing;
+  confirmBox('删除这条便签？', '删除后无法恢复。', '删除', function () {
+    data.notes = data.notes.filter(function (n) { return n.id !== id; });
+    saveData();
+    noteEditing = null;
+    renderNoteStrip();
+    if (allOpen && allTab === 'note') renderAll();
+    hideSheet();
+    toast('已删除');
+    haptic();
+  }, noteSheet);
+});
 document.getElementById('diary-manage').addEventListener('click', function () {
   // 小记面板要浮在记录页之上
   document.body.classList.add('sheet-over-diary');
@@ -2366,10 +2515,21 @@ document.getElementById('export-all-txt').addEventListener('click', function () 
   Object.keys(data.diary).forEach(function (k) { seen[k] = 1; });
   Object.keys(data.logs).forEach(function (k) { seen[k] = 1; });
   var keys = Object.keys(seen).filter(function (k) { return !!dayText(k); }).sort();
-  if (!keys.length) { toast('还没有任何记录'); return; }
+  var notes = notesSorted();
+  if (!keys.length && !notes.length) { toast('还没有任何记录'); return; }
   var parts = keys.map(dayText);
+  if (notes.length) {
+    var nb = ['微记 · 便签', ''];
+    notes.forEach(function (n) {
+      var t = new Date(n.updatedAt);
+      var stamp = isNaN(t.getTime()) ? '' : ymd(t) + ' ' + pad(t.getHours()) + ':' + pad(t.getMinutes());
+      nb.push('【' + stamp + '】');
+      nb.push(n.text, '');
+    });
+    parts.push(nb.join('\n'));
+  }
   downloadText('微记-全部记录-' + ymd(new Date()) + '.txt', parts.join('\n\n──────────\n\n'));
-  toast('已导出 ' + keys.length + ' 天的记录');
+  toast('已导出 ' + keys.length + ' 天记录' + (notes.length ? '与 ' + notes.length + ' 条便签' : ''));
   haptic();
 });
 
@@ -2383,6 +2543,8 @@ var allBody = document.getElementById('all-body');
 var allSub = document.getElementById('all-sub');
 var allQ = document.getElementById('all-q');
 var allQClear = document.getElementById('all-q-clear');
+var allTabs = document.getElementById('all-tabs');
+var allTab = 'day';   // P3.52：day = 按天，note = 便签
 var allOpen = false;
 
 /* 单日阅读页（P3.49）：从列表点任意一天进入，完整阅读当天长文与速记 */
@@ -2424,11 +2586,35 @@ function appendHl(parent, text, q) {
   if (i < text.length) parent.appendChild(document.createTextNode(text.slice(i)));
 }
 
+/* 便签页签：不按天分组，只按最近更新倒序；搜索只在便签正文里找 */
+function renderNotesAll(q) {
+  var list = notesSorted();
+  if (q) {
+    list = list.filter(function (n) { return n.text.toLowerCase().indexOf(q) >= 0; });
+  }
+  allSub.textContent = q ? '找到 ' + list.length + ' 条' : '共 ' + list.length + ' 条 · 按最近更新排序';
+  if (!list.length) {
+    allBody.appendChild(el('div', 'all-empty', q ? '没有找到相关便签' : '还没有便签'));
+    return;
+  }
+  list.forEach(function (n) {
+    var card = el('button', 'note-item');
+    card.type = 'button';
+    var p = el('div', 'note-item-text');
+    appendHl(p, n.text, q);
+    card.appendChild(p);
+    card.appendChild(el('div', 'note-item-time', noteWhen(n.updatedAt)));
+    card.addEventListener('click', function () { openNote(n.id); });
+    allBody.appendChild(card);
+  });
+}
+
 function renderAll() {
   var raw = allQ.value || '';
   var q = raw.trim().toLowerCase();
   allQClear.hidden = !raw;
   allBody.innerHTML = '';
+  if (allTab === 'note') { renderNotesAll(q); return; }
   var keys = allDays();
   if (q) {
     keys = keys.filter(function (k) { return allHaystack(k).indexOf(q) >= 0; });
@@ -2476,15 +2662,32 @@ function renderAll() {
   });
 }
 
+/* 切换页签：样式、搜索占位、列表一起换；搜索词保留，切页后仍按原词过滤 */
+function setAllTab(tab) {
+  allTab = tab === 'note' ? 'note' : 'day';
+  Array.prototype.forEach.call(allTabs.children, function (b) {
+    var on = b.getAttribute('data-tab') === allTab;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  allQ.placeholder = allTab === 'note' ? '搜索便签内容' : '搜索记录内容';
+  renderAll();
+}
 function openAll() {
   if (allOpen) return;
   allQ.value = '';   // 每次进来都是干净列表，不残留上次的搜索词
-  renderAll();
+  setAllTab('day');
   allPage.classList.add('open');
   allPage.setAttribute('aria-hidden', 'false');
   allOpen = true;
   navPush();
   haptic();
+}
+
+/* 从记录页便签区的「全部」进入，直接落在便签页签 */
+function openAllNotes() {
+  if (!allOpen) openAll();
+  if (allTab !== 'note') setAllTab('note');
 }
 
 function closeAll() {
@@ -2575,6 +2778,11 @@ document.getElementById('day-export').addEventListener('click', function () {
 
 document.getElementById('diary-all').addEventListener('click', openAll);
 document.getElementById('all-close').addEventListener('click', closeAll);
+allTabs.addEventListener('click', function (e) {
+  var t = e.target;
+  while (t && t !== allTabs && !t.getAttribute('data-tab')) t = t.parentNode;
+  if (t && t !== allTabs) setAllTab(t.getAttribute('data-tab'));
+});
 /* 搜索输入（P3.47）：拼音组合期间不过滤，选字上屏后才筛，避免打拼音时列表乱闪 */
 var allQComposing = false;
 allQ.addEventListener('compositionstart', function () { allQComposing = true; });
